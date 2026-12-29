@@ -1,0 +1,9 @@
+{
+  "name": "swaptrace-hacksmart",
+  "version": "1.0.0",
+  "description": "SwapTrace — hash-linked battery chain of custody. HackSmart 2.0, Who Has the Battery?",
+  "private": true,
+  "scripts": { "test": "node --test tests/app.test.js", "start": "python3 -m http.server 8000" },
+  "author": "Shruti Yadav",
+  "license": "MIT"
+}

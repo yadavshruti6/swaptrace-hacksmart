@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SwapTrace — Who Has the Battery? | HackSmart 2.0</title>
+<meta name="description" content="SwapTrace traces every battery handover with a hash-linked chain of custody and resolves missing or damaged battery cases. HackSmart 2.0 solo project by Shruti Yadav.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='8' y='28' width='72' height='44' rx='10' fill='%2300c853'/%3E%3Crect x='82' y='40' width='10' height='20' rx='3' fill='%2300c853'/%3E%3Cpath d='M48 34 L34 56 h12 L40 68 L62 44 H49 Z' fill='%2306210f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">⚡</div>
+    <div>
+      <h1>Swap<span>Trace</span></h1>
+      <p>Who has the battery? — answered in seconds.</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="pill" id="integrityPill" title="Share of batteries with a complete, unbroken custody chain">Chain integrity …</span>
+    <button class="btn ghost" id="exportBtn" type="button">⬇ Audit CSV</button>
+    <button class="btn ghost" id="resetBtn" type="button">↺ Reset demo</button>
+    <button class="btn primary" id="openHandoverBtn" type="button">+ Record handover</button>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div>
+      <p class="eyebrow">HACKSMART 2.0 · PROBLEM 2 — WHO HAS THE BATTERY?</p>
+      <h2>Every handover traced.<br>Every missing battery found.</h2>
+      <p class="lede">SwapTrace gives each battery a hash-linked chain of custody across drivers, swap stations and service hubs — so when a battery goes missing or arrives damaged, the last verified custodian, the evidence trail and the next action are already on screen.</p>
+      <div class="hero-cta">
+        <button class="btn primary big" id="heroHandoverBtn" type="button">Record a handover</button>
+        <button class="btn ghost big" id="heroCasesBtn" type="button">Open case queue (<span id="heroCaseCount">0</span>)</button>
+      </div>
+      <p class="note">Live demo with realistic seeded data. Your changes persist in this browser (localStorage). No account needed.</p>
+    </div>
+    <div class="hero-card" aria-label="Station network">
+      <h3>Station network · Delhi NCR</h3>
+      <svg id="networkSvg" viewBox="0 0 420 260" role="img" aria-label="Map-like diagram of swap stations and battery flows"></svg>
+      <div class="legend"><span><i class="dot ok"></i>Healthy</span><span><i class="dot warn"></i>Attention</span><span><i class="dot bad"></i>Open case</span></div>
+    </div>
+  </section>
+
+  <section class="kpis" id="kpis" aria-label="Key metrics"></section>
+
+  <section class="grid2">
+    <article class="card">
+      <div class="card-head"><h3>Fleet status</h3><span class="muted">live from custody chain</span></div>
+      <div class="chart-row">
+        <canvas id="donut" width="220" height="220" aria-label="Donut chart of battery status"></canvas>
+        <ul id="donutLegend" class="donut-legend"></ul>
+      </div>
+    </article>
+    <article class="card">
+      <div class="card-head"><h3>Handovers · last 7 days</h3><span class="muted">verified custody transfers</span></div>
+      <canvas id="bars" width="520" height="220" aria-label="Bar chart of handovers per day"></canvas>
+    </article>
+  </section>
+
+  <section class="card" id="registry">
+    <div class="card-head wrap">
+      <div><h3>Battery registry</h3><p class="muted">Click any battery to see its full chain of custody.</p></div>
+      <div class="filters">
+        <label class="sr" for="search">Search batteries</label>
+        <input id="search" type="search" placeholder="Search ID, custodian, station…">
+        <label class="sr" for="statusFilter">Filter by status</label>
+        <select id="statusFilter">
+          <option value="">All statuses</option><option value="at-station">At station</option>
+          <option value="with-driver">With driver</option><option value="in-service">In service</option>
+          <option value="missing">Missing</option><option value="damaged">Damaged</option>
+        </select>
+        <label class="sr" for="stationFilter">Filter by station</label>
+        <select id="stationFilter"><option value="">All stations</option></select>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Battery</th><th>Status</th><th>Current custodian</th><th>Last station</th><th>SoC</th><th>Health</th><th>Last handover</th><th>Custody age</th><th></th></tr></thead>
+        <tbody id="batteryRows"></tbody>
+      </table>
+      <p id="emptyState" class="empty" hidden>No batteries match your filters. <button class="linklike" id="clearFilters" type="button">Clear filters</button></p>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <article class="card" id="cases">
+      <div class="card-head"><h3>Case queue — missing &amp; damaged</h3><span class="pill danger" id="casePill">0 open</span></div>
+      <div id="caseList" class="case-list"></div>
+    </article>
+    <article class="card">
+      <div class="card-head"><h3>Anomaly engine</h3><span class="muted">transparent rules, no black box</span></div>
+      <div id="anomalyList" class="anomaly-list"></div>
+      <details class="rules">
+        <summary>How detection works</summary>
+        <ul>
+          <li><strong>Overdue custody</strong> — driver holds a battery &gt; 18 hours without a swap.</li>
+          <li><strong>SoC cliff</strong> — charge drops &gt; 45 points between consecutive handovers.</li>
+          <li><strong>Broken chain</strong> — a handover's “from” does not match the previous custodian.</li>
+          <li><strong>Repeat damage</strong> — battery reported damaged 2+ times in its history.</li>
+          <li><strong>Hash mismatch</strong> — an event's stored hash no longer matches its contents.</li>
+        </ul>
+      </details>
+    </article>
+  </section>
+
+  <section class="card how">
+    <h3>How SwapTrace resolves a dispute</h3>
+    <ol class="steps">
+      <li><strong>Scan &amp; hand over</strong><span>Driver and station confirm the swap; SoC and condition are recorded.</span></li>
+      <li><strong>Hash-linked event</strong><span>Each event embeds the previous event's hash — history cannot be quietly edited.</span></li>
+      <li><strong>Anomaly flagged</strong><span>Overdue, damaged or inconsistent custody opens a case automatically.</span></li>
+      <li><strong>Evidence &amp; resolution</strong><span>Ops follows the checklist, contacts the last custodian and closes with a note.</span></li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <p><strong>SwapTrace</strong> · Solo project by <strong>Shruti Yadav</strong> (B.Tech ECE, IIIT Kota ’27) for HackSmart 2.0 — “Who Has the Battery?”</p>
+  <p class="muted">Demo data is simulated. Architecture, API design and production roadmap are documented in the GitHub README.</p>
+</footer>
+
+<!-- Battery detail drawer -->
+<div class="overlay" id="drawerOverlay" hidden>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <button class="icon-btn" id="closeDrawer" type="button" aria-label="Close details">✕</button>
+    <div id="drawerBody"></div>
+  </aside>
+</div>
+
+<!-- Handover modal -->
+<div class="overlay" id="handoverOverlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="handoverTitle">
+    <button class="icon-btn" id="closeHandover" type="button" aria-label="Close handover form">✕</button>
+    <h3 id="handoverTitle">Record handover</h3>
+    <p class="muted">Both parties confirm. The event is hash-linked to this battery's chain.</p>
+    <form id="handoverForm" novalidate>
+      <label>Battery
+        <select id="hBattery" required></select>
+      </label>
+      <div class="form-grid">
+        <label>From (current custodian)<input id="hFrom" type="text" readonly></label>
+        <label>To (new custodian)
+          <select id="hTo" required></select>
+        </label>
+        <label>Station<select id="hStation" required></select></label>
+        <label>State of charge (%)<input id="hSoc" type="number" min="0" max="100" required placeholder="e.g. 92"></label>
+        <label>Condition
+          <select id="hCondition"><option value="good">Good</option><option value="damaged">Damaged</option><option value="missing">Missing / not returned</option></select>
+        </label>
+        <label>Note (optional)<input id="hNote" type="text" placeholder="e.g. connector inspected"></label>
+      </div>
+      <p class="form-error" id="handoverError" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button class="btn ghost" type="button" id="cancelHandover">Cancel</button>
+        <button class="btn primary" type="submit">Confirm handover ✓</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="js/app.js"></script>
+</body>
+</html>
